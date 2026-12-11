@@ -219,6 +219,9 @@ Already on hand (no need to buy): BT ELM327; Pi 4, Pi Zero, Pi Zero 2 W,
 
 # Appendix B — Other radios you can fully own (buy cheap)
 
+> **Full, certainty-rated buying guide: `docs/ownable-radios.md`** (covers
+> Alpine / Clarion / Orion / JVC / Kenwood / Pioneer by name). Summary below.
+
 If you want a modern daily driver and/or a spare to brick fearlessly, the cheap
 Chinese Android double-DINs are the surest "own it completely":
 
