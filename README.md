@@ -15,7 +15,8 @@ rescue it — and so the firmware doesn't vanish when the last download mirror d
 | `firmware/` | The official JVC update package **v1.0.024.1300** (US), complete, with `SHA256SUMS.txt`. |
 | `analysis/` | Original forensic analysis of the package + the scripts that produced it. |
 | `research/` | A reverse-engineering roadmap for the one protected blob, `MainFw.mfu`. |
-| `docs/LINKS.md` | Index of other firmware versions, manuals, FCC filings, GPL source, tools, and prior RE threads. |
+| `ideas/` | Brainstorm archive (AI-generated mod lists) + a fact-checked **consolidated roadmap**. |
+| `docs/` | `LINKS.md` (everything-else index), `COLLECTING.md` (what's still to gather), `TOOLING.md` (how to equip). |
 
 ## State of the reverse-engineering (short version)
 
