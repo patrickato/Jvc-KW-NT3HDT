@@ -106,3 +106,11 @@ no trustworthy patch can be derived from them.
 **Status: clock fix deferred to post-shell-access**, where it is both safer and
 testable. The GPS-rollover *diagnosis* (rejects post-2019 GPS date -> falls back
 to 2009-01-01 UTC) stands; only the binary-patch localization is retracted.
+
+### Additional finding: fallback date is computed, not stored
+Scanned the DLL and the entire 48 MB NaviNk image for a hardcoded 2009-01-01 as
+SYSTEMTIME (`D9 07 01 00 ...`), Unix time (1230768000), and FILETIME — **zero
+hits**. The wrong date is therefore *derived* from a build-era GPS 1024-week
+pivot (typical of ~2009 firmware), not a literal we can find and edit. This is
+the final confirmation that pinning the fix requires data-flow RE from the GPS
+week parse (or live runtime inspection), not pattern-scanning. Deferral stands.
