@@ -159,3 +159,20 @@ likely needs no purchase. Either way the SH-4 driver is prebuilt — we're not
 blocked on either. Check the pentest-dongle stash before buying anything. The
 bring-up runbook stays Ethernet-first as the simple path; WiFi config layers on
 once we're in.
+
+## User's dongle compatibility (checked 2026-12-12)
+
+Requirement for the WiFi route: NIC must be **Ralink RT3070-family**
+(`148f:3070` / `148f:2870` / `148f:3072`) to use the prebuilt SH-4 CE 5.0 driver.
+Checked the user's on-hand gear:
+
+| Dongle | Chip | Works on the radio? |
+|--------|------|--------------------|
+| TP-Link Archer T2U Nano (AC600) | Realtek RTL8811AU (802.11ac, 2018) | **No** — no CE/SH-4 driver; chip far newer than CE 5.0 |
+| Edimax EW-7811Un | Realtek RTL8188CUS | **No** — Realtek shipped no WinCE driver for it at all |
+| ASUS USB-BT500 | Bluetooth 5.0 (not WiFi) | **N/A** — it's a BT adapter |
+| Alfa (model TBD) | depends on model | **Maybe** — YES if RT3070-based (AWUS036NH / AWUS036NEH); NO if AR9271 (AWUS036NHA) or any AC/Realtek model |
+
+The Alfa is the one to verify: check the label or `lsusb`. `148f:3070` = winner.
+If none pan out, an RT3070 dongle is cheap/e-waste-common — or fall back to the
+AX88772 Ethernet route to get in the first time.

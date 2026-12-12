@@ -90,6 +90,29 @@ networking-unlock.md), reading them will just show `IsEnabled`=1 already.
 - Full reset: reflash the pristine stock image (repo) with the UART recovery net
   attached.
 
+## Alternate NIC route: WiFi (Ralink RT3070)  **[driver SOLID; config more involved]**
+Instead of the USB-Ethernet adapter, a **Ralink RT3070-family** USB WiFi dongle
+(USB ID `148f:3070`, also `148f:2870` / `148f:3072`) works — Ralink ships a
+prebuilt WinCE 5.0 **SH-4** NDIS driver (RT2870 series, v1.4.x). Trades the cable
+for in-truck/remote access.
+
+1. Copy the Ralink driver DLL to `\Windows\` (from the RT2870/RT3070 WinCE5.0 SH4
+   pack) and apply its `.reg` verbatim (binds the DLL to `148f:xxxx`).
+2. Set the network: SSID + WPA2 key via the pack's registry entries or Ralink's
+   `ratool` CLI from the CE shell. (CE Wireless Zero Config handles association
+   once the profile is set.)
+3. **WPA2 caveat:** CE 5.0 needs QFE20061231 for WPA2. The ~2009 firmware likely
+   has it; if it won't associate on WPA2, use a dedicated WPA-TKIP or open IoT
+   SSID for the unit.
+4. Reboot → associate → DHCP → telnet/FTP exactly as in §5.
+
+**Dongle must be Ralink RT3070-class.** Realtek (RTL8188CUS, RTL8811AU/8812AU)
+and Atheros (AR9271) USB WiFi have **no SH-4 CE 5.0 driver** and won't work.
+Confirm with `lsusb` → `148f:3070` (or `2870`/`3072`).
+
+**Order of play:** Ethernet first to get in (zero config); move to WiFi once
+you're on the box and can set the profile live.
+
 ## What's solid vs. pending
 - **Solid now:** adapter spec, driver pack, the telnet/FTP enable keys, connect +
   verify, rollback.
