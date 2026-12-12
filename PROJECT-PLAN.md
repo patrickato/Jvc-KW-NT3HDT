@@ -355,3 +355,38 @@ case rule. If it stays your daily driver, keep it shut.
 - AX88772 USB-Ethernet (example): Plugable USB2-E100 — https://www.bhphotovideo.com/c/product/1726903-REG/plugable_usb2_e100_usb_2_0_to_10_100.html
 - RTL-SDR: https://www.rtl-sdr.com/
 - OpenAuto/Crankshaft (Pi Android Auto): https://github.com/opencardev/crankshaft
+
+---
+# BUILD ROADMAP (what to add/change) — logged 2026-12-12
+
+Governing rule throughout: lose nothing, every change reversible. Phases are
+ordered by dependency + risk (reversible/live first, flash last).
+
+## Phase 0 — Foundation (one bench session; gate for everything)
+- UART in (FTDI, try 38400 8N1) → serial shell.
+- FULL verified backup over that shell: whole filesystem + 3 hives + all
+  .ini/.skn + stock update ZIP. This is the rollback net.
+- Install AX88772 driver (AX88772.dll + one LoadClients reg key) → reboot →
+  telnet/FTP over Ethernet (already enabled, no auth). From here everything is
+  live + network-based.
+
+## Phase 1 — First wins (live over network, instantly reversible)
+1. CLOCK FIX (start here) — the original itch; build a set-time-at-boot helper
+   (cegcc homebrew + Launch key) / live-test the date path. Additive, reversible,
+   and it stands up the homebrew pipeline we need for everything else.
+2. Illumination colors — edit the 8 RGB presets in SysmanConfig.ini.
+3. AV tweaks — raise volume ceiling, rear-cam/1Seg/sat toggles in EntConfig.ini.
+4. Homebrew toolchain — stand up cegcc sh4-mingw32ce; compile + drop first .exe.
+5. On-device tools — file manager / registry editor / terminal for direct control.
+
+## Phase 2 — Bigger adds (mostly live, low risk)
+- WiFi (RT3070) + mesh into the home lab for in-truck/remote access.
+- OBD2 gauges — BT ELM327 → homebrew gauge/dash app on the screen.
+- Media / retro — custom media features; DOOM/emulator if SH-4 CE allows.
+- Steering-wheel controls / hands-free BT tuning.
+
+## Phase 3 — Deep cuts (need a reflash → gated on recovery net + verified backup)
+- Boot splash — RE the .skn format; put our custom boot animations on it.
+- Dark UI reskin — custom theme via Resource.skn / Theme.skn.
+- Bake-in — once clock patch + drivers are proven live, bake into a reflashed ROM
+  so networking/clock survive permanently without the manual install.
