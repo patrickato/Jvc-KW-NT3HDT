@@ -2,15 +2,17 @@
 
 **TL;DR:** The KW-NT3HDT firmware already carries a **complete Windows CE
 networking subsystem in ROM** — full TCP/IP stack, USB host, and three live
-servers (Telnet, FTP, HTTP). If we can get the unit onto a network, we log into
-the **running radio** and do live software work — read/push files, read the
-registry, change settings — **with nothing flashed and fully reversible**
-(unplug the adapter and it's byte-for-byte as it was). This converts the project
-from "blind-flash firmware and pray" into safe, live, additive work.
+servers (Telnet, FTP, HTTP). And the one piece that *isn't* in ROM — a
+USB-Ethernet NIC driver — **already exists as a prebuilt SH-4 CE 5.0 binary from
+ASIX** (no compile needed). So the plan is: plug in a specific USB-Ethernet
+adapter, drop in ASIX's driver, and log into the **running radio** over FTP/Telnet
+— read/push files, read the registry, change settings — **with nothing flashed
+and fully reversible.** This turns the project from "blind-flash and pray" into
+safe, live, additive work.
 
 ## Confirmed present in the firmware ROM (by module name)
 
-Extracted from `analysis/extracted/navink-toc.txt` (111 modules + 121 files):
+From `analysis/extracted/navink-toc.txt` (111 modules + 121 files):
 
 | Component | Modules found |
 |-----------|---------------|
@@ -21,69 +23,102 @@ Extracted from `analysis/extracted/navink-toc.txt` (111 modules + 121 files):
 | **FTP server** | `ftpd.dll` |
 | **Web server** | `httplite.dll` |
 
-The hard parts — a working network stack and three servers — are **already in
-the firmware**. We do not have to add, port, or build any of that.
+The hard parts — a working stack and three servers — are **already in the
+firmware**. We don't have to add, port, or build any of that.
 
-## Known unknowns (honest gaps — not yet confirmed)
+## The NIC driver — SOLVED (prebuilt SH-4 binary exists)
 
-1. **Service autostart + ports.** Whether `services.exe` is configured to start
-   `telnetd`/`ftpd`/`httplite` at boot, and on what ports / with what auth, lives
-   in the **ROM registry section**, which is not yet parsed. The 121 ROM `FILES`
-   entries came out with sizes but **no names** (name pointers unresolved), so the
-   config can't be read from the current TOC. → RE task: parse the CE default
-   registry out of the ROM, or (far easier) just read it live over Telnet once
-   we're in (`HKLM\Comm\...`, `\Services\...`).
-2. **No USB-Ethernet NIC driver by name in ROM.** `usbhost.dll` is the USB host
-   controller stack; `ndis.dll` is the miniport framework — but there is **no
-   `ax887*` / `asix*` / `rndis*` / `*ether*` NIC miniport** baked in. A USB-Ethernet
-   adapter needs its own NDIS miniport driver, and on CE that driver is
-   **CPU-specific (SH-4 here)**.
+ASIX publishes a **prebuilt Windows CE 5.0 NDIS driver for the AX88772 on the
+Renesas SH-4 platform** (the "US7750R HARP/Aspen SH4" build, driver
+v1.0.15.0, 2015-03-16, ~954 KB). This is the exact class of CPU our unit runs
+(SH-4 / SH7723), so **no toolchain and no compile is needed just to get on the
+network.** (The toolchain is still worth standing up later for homebrew — but
+it's off the networking critical path now.)
 
-## What it takes to light it up
+**Driver package contents** (per ASIX's WinCE 5.0 install guide):
+- `AX88772.DLL` — the NDIS miniport driver
+- `EHCI.DLL` — updated USB-2.0 host-controller driver (fixes a documented USB
+  hot-swap bug; use if the stock EHCI misbehaves)
+- `PROJECT.REG` — the registry entries that bind the driver
+- `PROJECT.BIB` — only needed if building into a ROM image; not needed for drop-in
+- `RELEASE.PDF` — notes
 
-Two sub-steps, in order of leverage:
+Install is **a `.dll` + a registry merge** — not a ROM flash.
 
-### Step 1 — give the unit a NIC it can talk to
-A USB-Ethernet adapter + its SH-4 WinCE 5.0 NDIS miniport driver.
+Source: ASIX AX88772 driver download page, `asix.com.tw` (Drivers → AX88772 →
+"Windows CE 5.0 / Mobile 5 / Mobile 6 Driver … For Renesas US7750R HARP(Aspen)
+SH4 platform"). **TODO: archive the SH-4 driver zip into this repo** for
+preservation (ASIX has pulled old drivers before).
 
-- **Canonical pick: ASIX AX88772.** It's the de-facto standard CE USB-Ethernet
-  chip, and ASIX publishes WinCE 5.0 NDIS miniport driver **source**.
-- **The catch:** a CE driver is per-CPU, so we need an **SH-4 build** of the
-  miniport (`AX88772.dll`). Either find a prebuilt SH4 CE binary (unlikely
-  off-the-shelf) or **compile ASIX's source with the SH-4 toolchain** → this is
-  the toolchain-on-your-machine task (CeGCC Docker image / eVC4), the same
-  foundation we need for all homebrew anyway.
-- Driver gets dropped onto the nav SD (or `\Storage`) + one registry key to
-  bind it. Fully reversible.
+## The adapter — exactly what to get (and what to avoid)
 
-### Step 2 — make the servers answer
-- If autostart is already on: adapter in → DHCP from your LAN → Telnet/FTP answer.
-- If not: one registry entry under the services key to start `telnetd`/`ftpd`,
-  which we can set live over whatever we get in through first (even USB mass
-  storage via `USBDISK.DLL`, or the serial console at the bench).
+The driver binds to the **ASIX AX88772 / AX88772A**, USB ID **`0b95:7720`**.
+Any plain USB **2.0** (not 3.0) ASIX **Fast-Ethernet (100 Mbit)** dongle is the
+target. These are everywhere in e-waste.
+
+| Get (AX88772 / 772A — `0b95:7720`) | Avoid |
+|---|---|
+| Linksys USB300M **v1** | **AX88179** (`0b95:1790`) — USB-3 Gigabit, different driver |
+| Airlink101 ASOHOUSB | Any **Realtek** RTL8152 / RTL8153 dongle — no SH-4 CE driver |
+| Belkin F4U047 rev B00 | Gigabit / USB-3.0 adapters in general |
+| CablesToGo 39998 | |
+| Nyko Net Connect for Wii | |
+| Most generic 2008–2014 "USB 2.0 → RJ45" dongles | |
+
+**The one check that matters:** on any Linux box, `lsusb` must show
+`0b95:7720`. `0b95:1790` is the wrong (Gigabit) chip. A Realtek ID is wrong.
+
+## Known unknown (one honest gate remains)
+
+**Getting the first files onto the unit is a chicken-and-egg:** we need a NIC to
+FTP in, but installing the NIC driver means putting `AX88772.dll` + the registry
+keys onto the unit first. Resolving that needs one of:
+
+1. **Bench / UART serial console** (cleanest) — a shell to copy the driver and
+   set the registry. This is the same bench session as the recovery-net work, so
+   the two converge. **First foothold → permanent network access afterward.**
+2. **Driver-in-ROM + flash** — fold the driver into a rebuilt NaviNk image and
+   flash it. Legitimate *once we have the UART recovery net*, since we hold the
+   pristine stock to restore. Uses the existing repack/checksum safety net.
+3. **USB mass-storage / SD path** — `USBDISK.DLL` is present and nav data lives
+   on SD; *if* the unit can load a driver or registry fragment from removable
+   media, that's a no-open-case route. Unconfirmed — worth probing at the bench.
+
+Also still unconfirmed: whether `services.exe` auto-starts `telnetd`/`ftpd` and
+on what ports. Easiest answered by just reading the live registry once we're in
+(`HKLM\Comm`, `\Services`).
+
+## Will the SH-4 driver load on *our* SH-4?
+
+High odds, not yet proven. The AX88772 miniport is board-agnostic CE code (the
+adapter sits on the USB bus, abstracted by `usbhost`/EHCI), and SH7723 is
+SH-4-ISA compatible with the reference SH-4 build. Real risks: (a) EHCI/USB-host
+behavior differences, (b) whether the unit's USB port runs host mode for a
+non-mass-storage device. Both are bench-testable, both are unplug-to-undo.
 
 ## Why this is the strategic center of gravity
 
 Once Telnet/FTP answer, **every other track gets easier and safer**:
-- **Clock fix** → becomes "read the live registry / swap a file," testable on the
-  running unit, instead of blind-patching a 3.6 MB blob and reflashing.
-- **Boot splash** → push the animator + frames over FTP, no firmware flash.
+- **Clock fix** → read the live registry / swap a file, testable on the running
+  unit, instead of blind-patching a 3.6 MB blob.
+- **Boot splash** → push the animator + frames over FTP, no flash.
 - **Homebrew** (OBD gauges, media, retro) → copy an `.exe` over FTP and run it.
-- **Everything stays additive and reversible** — the stock ROM is never written.
+- **Everything stays additive and reversible** — stock ROM is never written.
 
 ## Cloud-doable vs bench-doable
 
 | Task | Where |
 |------|-------|
-| Parse ROM registry for autostart/ports | Cloud (RE) — optional, we can also just read it live later |
-| Recover the 121 ROM filenames | Cloud (RE) |
-| Build SH-4 `AX88772.dll` from ASIX source | **Your machine** (toolchain) |
-| Buy/scavenge an AX88772 adapter (~$10) | You |
-| Plug in, get a shell, read the live box | **Bench** |
+| Archive the ASIX SH-4 driver zip into the repo | Cloud (if a reachable mirror exists) / you |
+| Parse ROM registry for autostart/ports; recover 121 filenames | Cloud (RE) — optional, can read live later |
+| Scavenge/buy an AX88772 (`0b95:7720`) adapter | You — e-waste friendly |
+| First foothold: UART serial console | **Bench** |
+| Drop driver + reg (or flash driver-in-ROM w/ recovery net) | **Bench**, then live forever after |
 
 ## Risk / effort
 
-- **Risk to the unit: essentially zero.** Nothing is flashed; a USB adapter and a
-  dropped driver file are both unplug-to-undo.
-- **Effort:** moderate — the gating item is the SH-4 driver build, which rides on
-  standing up the toolchain (needed regardless).
+- **Risk to the unit: essentially zero.** Nothing is flashed on the live-access
+  path; a USB adapter + a dropped driver file are both unplug-to-undo. The
+  flash path is gated on the UART recovery net + the pristine-stock safety net.
+- **Effort:** the compile barrier is gone. The gating item is now just the
+  one-time bench foothold (UART), which we wanted for recovery anyway.
