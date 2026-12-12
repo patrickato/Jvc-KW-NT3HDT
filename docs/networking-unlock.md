@@ -171,8 +171,11 @@ Checked the user's on-hand gear:
 | TP-Link Archer T2U Nano (AC600) | Realtek RTL8811AU (802.11ac, 2018) | **No** — no CE/SH-4 driver; chip far newer than CE 5.0 |
 | Edimax EW-7811Un | Realtek RTL8188CUS | **No** — Realtek shipped no WinCE driver for it at all |
 | ASUS USB-BT500 | Bluetooth 5.0 (not WiFi) | **N/A** — it's a BT adapter |
-| Alfa (model TBD) | depends on model | **Maybe** — YES if RT3070-based (AWUS036NH / AWUS036NEH); NO if AR9271 (AWUS036NHA) or any AC/Realtek model |
+| Alfa AWUS036ACM | MediaTek MT7612U (802.11ac) | **No** — no WinCE/SH-4 driver; MT7612U is a Linux-era AC chip |
 
-The Alfa is the one to verify: check the label or `lsusb`. `148f:3070` = winner.
-If none pan out, an RT3070 dongle is cheap/e-waste-common — or fall back to the
-AX88772 Ethernet route to get in the first time.
+**Verdict: none of the user's on-hand WiFi dongles work** — all are Realtek /
+MediaTek AC or Bluetooth parts with no SH-4 CE 5.0 driver. For the WiFi route,
+acquire a **Ralink RT3070** (`148f:3070`): e.g. Panda PAU05, Alfa AWUS036NH/NEH,
+or a generic "RT3070 150Mbps" (~$6–12, common in e-waste). It serves both the
+bench and in-truck/remote access. Simplest first-contact alternative: the AX88772
+Ethernet adapter (bench only).
