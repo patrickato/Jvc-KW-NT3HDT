@@ -326,6 +326,7 @@ case rule. If it stays your daily driver, keep it shut.
 
 **Decided:**
 - Archive/track everything in this repo (ongoing).
+- Boot splash: keep BOTH finished cuts (hacker cut + terminal/scanner/gadget/rain/link/LCARS) and rotate between them each startup. Plus a cinematic intro option. Assets in assets/splash/anim/.
 - Mesh/"link all my machines" track — **dropped** for now (user, Dec 11).
 - Open to pulling the unit to a **bench** + 10" rack mount, and to **opening the
   case** given good reasons (user, Dec 11).
