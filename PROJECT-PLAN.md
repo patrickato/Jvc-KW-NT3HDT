@@ -327,6 +327,7 @@ case rule. If it stays your daily driver, keep it shut.
 
 **Decided:**
 - Archive/track everything in this repo (ongoing).
+- **Guiding principle (user, Dec 12): LOSE NOTHING — additive & reversible only.** Preserve everything that already works; never regress it. The pristine 1.0.024.1300 package stays archived + checksum-verified (restore anytime); every change layers on top and improves. Nothing touches the boot block without a hardware recovery net.
 - Boot splash: keep BOTH finished cuts (hacker cut + terminal/scanner/gadget/rain/link/LCARS) and rotate between them each startup. Plus a cinematic intro option. Assets in assets/splash/anim/.
 - Mesh/"link all my machines" track — **dropped** for now (user, Dec 11).
 - Open to pulling the unit to a **bench** + 10" rack mount, and to **opening the
