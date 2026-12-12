@@ -181,3 +181,6 @@ dongle explicitly sold as **"RT3070 150Mbps"** (~$6–12, common in e-waste). Th
 and anything AC, which fall outside the confirmed RT2870/RT3070 driver set. It serves both the
 bench and in-truck/remote access. Simplest first-contact alternative: the AX88772
 Ethernet adapter (bench only).
+
+## CONFIRMED (2026-12-12): telnet/FTP auto-start = ON, no auth
+Decompressed default.hv shows HKLM\Comm\TELNETD IsEnabled=1/UseAuthentication=0 and HKLM\Comm\FTPD IsEnabled=1/AllowAnonymous=1/AllowAnonymousUpload=1. See analysis/registry-findings.md. Only the NIC driver install remains to get on the network.
