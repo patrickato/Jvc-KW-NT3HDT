@@ -65,3 +65,44 @@ The positioning engine `DPPathfinderDLL.dll` exports `extDrvRegisterSDReceiveGps
 **Next target:** disassemble the `0x1748xxx` calendar routine and trace back to the
 GPS week→days/seconds feed, to find where the 1024-week rollover offset should be
 applied (and isn't). Exact patch + flash still pending (flash gated on recovery net).
+
+
+## Correction (2026-12-12): constant-scan localization retracted — exact patch deferred
+
+A methodologically-correct pass (proper SH-4 PC-relative literal resolution,
+DPPathfinderDLL image base 0x1640000) shows the earlier address-level
+localization was a **false positive**. On SH-4, any `@(disp,Rn)` with disp > 60
+is coded as `mov.w #disp,r0; mov.l @(r0,Rn)`, so large stack-frame and struct
+offsets (364, 368, 1016, 1020, 1884, 1900, 1997, **1999, 2019, 2038**, ...) appear
+as `mov.w` immediates that collide exactly with the GPS rollover years and
+calendar constants we scanned for. Disassembly confirms:
+
+- 0x1746a7c-0x1746cde (the supposed "1999/2019/2038 year table"): a table-fill
+  loop doing `mov.b rX,@(r0,rN)` with rN = sequential struct offsets. Not years.
+- 0x17feea0 / 0x1730d2e / 0x16d69a4 ("1024-week / epoch" sites): stack-offset
+  loads and vtable-style calls. Not GPS-week math.
+
+Net: constant-scanning cannot reliably locate the rollover instruction in this
+binary; the previously-noted addresses are **not** confirmed rollover logic, and
+no trustworthy patch can be derived from them.
+
+### Why we are NOT blind-patching now
+- A wrong patch to a 3.6 MB positioning engine, with **no way to validate without
+  hardware**, is exactly the irreversible-risk move the project's "lose nothing /
+  never regress" rule forbids. Flashing is gated on the UART recovery net anyway.
+- Guessing a byte change here would be dishonest engineering, not a fix.
+
+### Correct approach (deferred until live access)
+1. **Data-flow from the GPS entry point**, not constant-scanning: from the export
+   `extDrvRegisterSDReceiveGpsData`, follow where the message's week-number/time
+   fields are parsed and converted, and find the validation/fallback branch that
+   substitutes the 2009-01-01 default.
+2. **Far better: do it live.** Once the networking track yields a telnet shell
+   (imminent), observe the running date handling, inspect the GPS data and any
+   time/registry settings directly, and test a change on the live unit before
+   touching firmware. Additive, reversible, verifiable — everything a blind patch
+   is not.
+
+**Status: clock fix deferred to post-shell-access**, where it is both safer and
+testable. The GPS-rollover *diagnosis* (rejects post-2019 GPS date -> falls back
+to 2009-01-01 UTC) stands; only the binary-patch localization is retracted.
