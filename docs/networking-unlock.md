@@ -133,3 +133,29 @@ Once Telnet/FTP answer, **every other track gets easier and safer**:
   flash path is gated on the UART recovery net + the pristine-stock safety net.
 - **Effort:** the compile barrier is gone. The gating item is now just the
   one-time bench foothold (UART), which we wanted for recovery anyway.
+
+## Correction: WiFi is also viable (prebuilt SH-4 driver exists)
+
+Earlier framing treated USB-WiFi as a no-driver dead-end. **Wrong.** The Ralink
+RT2870/RT3070 family (RT2070/2870/3070/3071/3072) ships a prebuilt WinCE 5.0 NDIS
+driver for **X86/ARM/MIPS/SH4** (v1.4.x, 2009) — same drop-in story as AX88772.
+So the NIC can be WiFi instead of Ethernet.
+
+- **Pros:** no cable; the unit can join home WiFi at the bench and a phone
+  hotspot / AP in the truck -> live/remote access on the road. These RT3070
+  dongles are the classic Kali/pwnagotchi injection dongles, so the user likely
+  **already owns one** (no purchase).
+- **Caveat:** WPA2 under CE 5.0 needs QFE20061231 (a Dec-2006 CE hotfix). The
+  ~2009 firmware probably includes it; if WPA2 won't associate, that's why —
+  fall back to a WPA-TKIP or open IoT SSID dedicated to the unit.
+- **Config** is more involved than Ethernet+DHCP: SSID/key via registry or
+  Ralink's `ratool` CLI plus the CE wireless supplicant.
+- **Dongle IDs to look for:** Ralink `148f:3070` (RT3070), `148f:2870`,
+  `148f:3072`. (RT5370 = `148f:5370` may need a newer driver rev — unverified.)
+
+**Recommendation:** Ethernet (AX88772) stays the simplest way to *get in the
+first time* (zero config, DHCP). WiFi (RT3070) is the better long-term link and
+likely needs no purchase. Either way the SH-4 driver is prebuilt — we're not
+blocked on either. Check the pentest-dongle stash before buying anything. The
+bring-up runbook stays Ethernet-first as the simple path; WiFi config layers on
+once we're in.
