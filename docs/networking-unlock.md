@@ -84,9 +84,20 @@ keys onto the unit first. Resolving that needs one of:
    on SD; *if* the unit can load a driver or registry fragment from removable
    media, that's a no-open-case route. Unconfirmed — worth probing at the bench.
 
-Also still unconfirmed: whether `services.exe` auto-starts `telnetd`/`ftpd` and
-on what ports. Easiest answered by just reading the live registry once we're in
-(`HKLM\Comm`, `\Services`).
+**Update (ROM registry dig):** the servers are stock CE. `telnetd.dll` reads
+`HKLM\COMM\TELNETD` (`IsEnabled`, `UseAuthentication`, `UserList`) and **spawns
+`CMD.EXE` on connect**; `ftpd.dll` reads `HKLM\COMM\FTPD` (`IsEnabled`,
+`AllowAnonymous`, `AllowAnonymousUpload`, `VROOTS`). Both `CMD.EXE` (60 KB) and
+`SHELL.EXE` (64 KB) are in ROM — so **a telnet login lands at a real interactive
+command shell**, not just file transfer. One stock-CE gotcha in our favor: if
+`UseAuthentication` isn't set, telnetd allows all users with **no password**.
+
+The only value still unknown — whether `IsEnabled` defaults to 1 — lives in the
+ROM's **compressed** default registry (not plaintext, so not string-readable from
+here). It's **not on the critical path**: the same bench foothold that installs
+the NIC driver can read and flip these keys live (`reg` from `CMD.EXE`) in one
+shot. Decompressing the ROM hive just to learn a boot default we'll set anyway
+isn't worth it.
 
 ## Will the SH-4 driver load on *our* SH-4?
 
