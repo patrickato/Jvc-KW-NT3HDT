@@ -50,3 +50,18 @@ what the brick-avoidance rule forbids. Plan: pin the exact routine statically
   is in a compressed section → came up empty; kept for when we extract more).
 - `scripts/navi_const.py` — pc-relative constant-load xref + disassembly.
 - `scripts/find_default.py` — searches the image for default-date encodings.
+
+## Update — GPS module located (DPPathfinderDLL.dll)
+The positioning engine `DPPathfinderDLL.dll` exports `extDrvRegisterSDReceiveGpsData`
+(no NMEA strings → GPS arrives as a binary fix). Reconstructed as an SH-4 PE via
+`scripts/extract_scan.py`. In its 3.6 MB `.text`:
+- Dense GPS-week **`1024` (0x400) modulus** math around `0x16427xx–0x1643cxx`.
+- A **calendar routine** (days-per-4-year `1461`, per-century `36524`,
+  per-400-year `146097`; `86400` sec/day at `0x17548fc`) around `0x1748xxx` —
+  where the date is computed from a day/second count.
+- A **year table including all three GPS rollover years (1999, 2019, 2038)** +2042
+  around `0x1746d60` — rollover-epoch boundaries/pivots.
+
+**Next target:** disassemble the `0x1748xxx` calendar routine and trace back to the
+GPS week→days/seconds feed, to find where the 1024-week rollover offset should be
+applied (and isn't). Exact patch + flash still pending (flash gated on recovery net).
