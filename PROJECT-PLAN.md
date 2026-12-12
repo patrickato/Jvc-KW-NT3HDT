@@ -69,6 +69,7 @@ it stays the **daily driver**, keep it sealed and stay software/SD-only.
 
 ## D4 — Own the stock CE OS (patch & extend), or boot to your own software?
 > Full breakdown (incl. Linux-on-SH4 feasibility): `docs/os-options.md`
+- see docs/networking-unlock.md — the lose-nothing live-access path (telnet/ftp already in ROM)
 - **Extend stock:** keep JVC's CE image, patch modules (clock, splash), add
   your own `.exe`s, reskin the UI. Lower effort, lower risk.
 - **Boot-to-your-own:** repoint the nav launch path (or repack the image) to
