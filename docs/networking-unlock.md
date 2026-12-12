@@ -175,7 +175,9 @@ Checked the user's on-hand gear:
 
 **Verdict: none of the user's on-hand WiFi dongles work** — all are Realtek /
 MediaTek AC or Bluetooth parts with no SH-4 CE 5.0 driver. For the WiFi route,
-acquire a **Ralink RT3070** (`148f:3070`): e.g. Panda PAU05, Alfa AWUS036NH/NEH,
-or a generic "RT3070 150Mbps" (~$6–12, common in e-waste). It serves both the
+acquire a **Ralink RT3070** (`148f:3070`): Alfa AWUS036NH / AWUS036NEH, or a
+dongle explicitly sold as **"RT3070 150Mbps"** (~$6–12, common in e-waste). The
+150Mbps/1x1 spec is the tell — avoid 300Mbps "RT5372" sticks (e.g. Panda PAU05)
+and anything AC, which fall outside the confirmed RT2870/RT3070 driver set. It serves both the
 bench and in-truck/remote access. Simplest first-contact alternative: the AX88772
 Ethernet adapter (bench only).
