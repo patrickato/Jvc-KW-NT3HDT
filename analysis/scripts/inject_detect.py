@@ -40,14 +40,16 @@ def find_usb_detect(items, byid):
     assert len(det)==1, f"found {len(cands)} Detect keys, {len(det)} are the USB-host one"
     return det[0]
 
-def edit_hive(hive_bytes):
-    """Return a new hive with Detect\\400 -> ax88772.dll / DetectUSBEthernet spliced in as first child."""
+def edit_hive(hive_bytes, dll='\\SD\\ax88772.dll', entry='DetectUSBEthernet'):
+    """Return a new hive with Detect\\400 -> <dll>/<entry> spliced in as first child.
+    dll defaults to a side-load path on the SD card (\\SD\\ax88772.dll); pass a bare
+    name instead to load from a ROM-baked file."""
     h=H.parse(hive_bytes); items=h['items']; byid={it.rid:it for it in items}
     det=find_usb_detect(items, byid); df=key_fields(det.body)
     n=len(items); kid,eid,did=n,n+1,n+2
     items.append(H.Item(kid,kid,0xc,build_key(ns=df['fc'],fc=0,fv=eid,name='400')))
-    items.append(H.Item(eid,eid,0xd,build_value(did,'Entry','DetectUSBEthernet')))
-    items.append(H.Item(did,did,0xd,build_value(0,'Dll','ax88772.dll')))
+    items.append(H.Item(eid,eid,0xd,build_value(did,'Entry',entry)))
+    items.append(H.Item(did,did,0xd,build_value(0,'Dll',dll)))
     nb=bytearray(det.body); struct.pack_into('<I',nb,4,REF(kid)); det.body=bytes(nb)  # firstchild->400
     return H.save(h)
 
