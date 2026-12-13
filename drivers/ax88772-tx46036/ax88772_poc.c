@@ -1,41 +1,46 @@
 /*
  * ax88772_poc.c  -  MINIMAL proof-of-concept detect client for the TX46036 host.
  *
- * Purpose: prove the whole approach end-to-end BEFORE building the real driver -
- * that (1) our toolchain makes a loadable SH-4 CE DLL, (2) our registry Detect\400
- * entry actually gets called by the host on USB attach, and (3) ASTLog gives us a
- * readable log. It does NOT claim the device and does NOT touch NDIS - so there is
- * nothing to go wrong on the unit beyond "a log line appears or it doesn't."
+ * Purpose: prove the whole chain end-to-end BEFORE building the real driver -
+ * (1) our registry Detect\400 entry gets called by the host on USB attach, and
+ * (2) a client DLL loaded from the SD card (\SD\ax88772.dll) runs. It does NOT
+ * claim the device and does NOT touch NDIS, so nothing on the unit can break.
  *
- * Build with eMbedded Visual C++ 4.0 SP4 + the Windows CE 5.0 Standard SDK, CPU=SH4
- * (see POC-BUILD.md). No special libs: it resolves AstLog at runtime, so it links
- * against coredll only.
+ * Observability: instead of hunting the ASTLog, it simply APPENDS a line to a
+ * marker file on the SD card (\SD\ax_detect.txt). After flashing, plug in any USB
+ * device and check the card: if the file appears/grows, the chain works.
  *
- * Registered exactly like the real driver (...\UHD\Detect\400, Dll=ax88772.dll,
- * Entry=DetectUSBEthernet) so the PoC exercises the identical plumbing. Returns 0
- * ("not my device") so the host just moves on to its other detectors - plugging in
- * anything (even a USB stick) will call this and log, with no side effects.
+ * Build: eMbedded Visual C++ 4.0 SP4 + Windows CE 5.0 Standard SDK, CPU = SH4,
+ * as a WCE Dynamic-Link Library (see TOOLCHAIN-SETUP.md). Links coredll only -
+ * no special libs. Output ax88772.dll goes on the SD card root (not in the ROM).
+ *
+ * Registered as ...\UHD\Detect\400 (Dll="\SD\ax88772.dll", Entry="DetectUSBEthernet").
+ * Returns 0 ("not my device") so the host continues to its other detectors -
+ * plugging in anything (even a USB stick) calls this and logs, with no side effects.
  */
 
 #include <windows.h>
 
-typedef int  (*PFN_GETID)(void);
-typedef void (*PFN_MSG)(int, const char *, ...);
-typedef void (*PFN_SAVE)(void);
-
 __declspec(dllexport) HANDLE DetectUSBEthernet(void *ctx)
 {
-    HMODULE h = LoadLibrary(TEXT("AstLogApi.dll"));   /* already in ROM */
-    if (h) {
-        /* CE's GetProcAddress takes a wide string */
-        PFN_GETID getid = (PFN_GETID)GetProcAddress(h, TEXT("AstLogGetLogId"));
-        PFN_MSG   msg   = (PFN_MSG)  GetProcAddress(h, TEXT("AstLogMsg"));
-        PFN_SAVE  save  = (PFN_SAVE) GetProcAddress(h, TEXT("AstLogSaveEnable"));
-        int id = getid ? getid() : 0;
-        if (save) save();                             /* persist log to storage */
-        if (msg)  msg(id, "AX88772-PoC: DetectUSBEthernet invoked, ctx=%p", ctx);
+    HANDLE h;
+    DWORD  wrote;
+    char   line[96];
+    int    n;
+
+    /* build a short ASCII line: "ax88772 detect invoked ctx=XXXXXXXX tick=NNNN\r\n" */
+    n = wsprintfA(line, "ax88772 detect invoked ctx=%08x tick=%u\r\n",
+                  (unsigned)ctx, (unsigned)GetTickCount());
+
+    h = CreateFile(TEXT("\\SD\\ax_detect.txt"),
+                   GENERIC_WRITE, FILE_SHARE_READ, NULL,
+                   OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h != INVALID_HANDLE_VALUE) {
+        SetFilePointer(h, 0, NULL, FILE_END);     /* append */
+        WriteFile(h, line, (DWORD)n, &wrote, NULL);
+        CloseHandle(h);
     }
-    return (HANDLE)0;   /* do NOT claim - host continues to its other detectors */
+    return (HANDLE)0;   /* do NOT claim - host falls through to its real detectors */
 }
 
 BOOL WINAPI DllMain(HANDLE hInst, DWORD reason, LPVOID reserved)
