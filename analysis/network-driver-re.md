@@ -87,8 +87,71 @@ failed." Without this, blind driver bring-up is intractable.
 
 All operate on `firmware/.../NaviNk_1.0.024.1300.nfu`, run with `python3 -I`.
 
-## 6. Honest scope
-A genuine driver-dev project — order of ~2 weeks focused, bottlenecked by the
-blind flash-test loop (mitigated by the SD logger), not by unknowns: the host
-loads arbitrary conforming clients, the ABI is trivial, the chip is documented.
-Low brick risk (stock restore every time).
+## 7. BREAKTHROUGH (2026-12-12): in-ROM templates + the ASTLog logging framework
+
+Parsing USBDISK's import table correctly (the e32 data-directory sits at `e32+0x24`
+EXP / `e32+0x2c` IMP — a +4 timestamp field was throwing earlier reads off) plus a
+full module map changed the plan for the better. Both halves of the driver already
+have **working, SH-4-compiled reference implementations inside this ROM.**
+
+### 7a. The USB client model is simpler than feared — no host linkage needed
+USBDISK.DLL imports **only `COREDLL.dll` (by ordinal) and `AstLogApi.dll`** — it does
+**not** import `usbhost.dll`. So a client never links against the host. The claim
+path (`@0x1fe0`) is: open a handle (`@0x31c0`) → control/IO transfer reading 16
+descriptor bytes (`@0x319c`) → close (`@0x3148`) → match a class byte `== 0x08`
+(mass storage). Those three wrappers are import thunks through the fixed IAT
+(`0x01F0xxxx`) into coredll — i.e. standard CE calls operating on a host-provided
+context (global at `0x03701224`). **Our client replaces only the match: read the
+device descriptor, match idVendor/idProduct `2001:1A02` instead of a class byte.**
+
+Three in-ROM client templates to copy: **USBDISK.DLL** (disassembled), **usbaudio.dll**,
+**usbHid.dll** — all detect-callback clients for this exact host.
+
+### 7b. NDIS works here — `Ne2000test.dll` is a full in-ROM miniport
+Module map shows **`Ne2000test.dll`** (`...\TX46036\target\SH4\retail\Ne2000test.pdb`)
+importing the complete NDIS miniport API: `NdisMRegisterMiniport`, `NdisMSetAttributesEx`,
+`NdisMQueryAdapterResources`, `NdisMRegisterInterrupt`, `NdisAllocateMemory`,
+`NdisQueryPacket`, `NdisReadNetworkAddress`, `NdisInitializeWrapper`, … So the NDIS
+stack is live and a **compile-tested NDIS registration example for this platform
+already ships in the image.** (It's an IO-port/IRQ NIC, so only the NDIS glue is the
+template, not the bus layer — the bus layer comes from the USB client side.)
+
+Also present and relevant: `atapi.dll`, `sdhc_R2.dll`, `Capture.dll`,
+`serial_scif*_sh7723.dll`, `MscDev.Dll`, `GpioSh7723.Dll`, `I2c.dll`.
+
+### 7c. Debug visibility is SOLVED in-ROM — the "ASTLog" framework
+The blind-flash problem is answered by an OEM logging suite (integrator = **Fujitsu
+Ten**; PDB paths under `C:\fuji\WINCE500\PRIVATE\Automotive\AstLog\`):
+- **`AstLogApi.dll`** — exports `AstLogMsg`, `AstLogGetLogId`, **`AstLogSaveEnable`**,
+  **`AstLogSaveDisable`**. USBDISK already imports it, so the link pattern is known.
+- **`logsaver.dll`** (`LogSaverDriver`) — **saves the log to storage.**
+- **`seriallog.dll`** — "Windows Automotive ASTLog **Serial** Output Tool."
+- plus `dwatchlatency.dll`, `resusage/dresusage.dll`, `ErrHandServ/Api.dll`.
+
+→ Our driver emits with `AstLogMsg(...)`; we call `AstLogSaveEnable` so `logsaver`
+writes it to flash/SD; pull the log after each boot. **No custom SD logger needed.**
+(Serial backend exists too, but storage sidesteps the no-UART-header finding.)
+
+### 7d. Revised build strategy (fastest viable path)
+A USB-Ethernet CE driver is both a USB client *and* an NDIS miniport (exactly what the
+stock `ax88772b.dll` is). So **graft the front-end, keep the back-end**:
+- **Front-end (replace):** swap ASIX's `USBDeviceAttach`/LoadClients attach for a
+  `Detect(ctx)` entry modeled on USBDISK — match `2001:1A02`, claim, open bulk pipes.
+- **Back-end (reuse):** ASIX's NDIS miniport + AX88772 register init (from
+  `drivers/ax88772b-wince50-sh4/ax88772b.dll` + the Linux `asix` driver), validated
+  against `Ne2000test.dll`'s in-ROM NDIS usage.
+- **Instrument** every step with `AstLogMsg` + `AstLogSaveEnable`.
+
+Remaining unknowns are now small: the exact coredll ordinals behind the transfer
+wrappers (name them by mapping coredll's export table) and the ctx struct layout
+(offsets USBDISK reads from the handle). Neither blocks starting the front-end.
+
+## 8. Honest scope (updated after §7)
+A genuine driver-dev project, now meaningfully de-risked: both halves (USB client,
+NDIS miniport) have in-ROM SH-4 templates, debug visibility is a solved in-ROM
+facility (ASTLog→LogSaver), the attach ABI is trivial, and the chip is documented.
+The real remaining cost is the **build environment** — a CE 5.0 SH-4 cross-toolchain
+(CeGCC `sh4-mingw32ce` or the MSVC CE5 SH4 compiler) — which must be stood up on a
+dev box (it won't come up inside this analysis sandbox). Once it's up: write the
+front-end, graft the back-end, flash, read the ASTLog, iterate. Low brick risk —
+stock restore every flash.
