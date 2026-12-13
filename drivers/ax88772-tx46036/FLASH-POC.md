@@ -1,70 +1,74 @@
-# Flashing the network PoC — complete procedure (with recovery first)
+# Flash the Detect-chain PoC — complete procedure
 
-Goal: prove the chain end-to-end — our `Detect\400` registry hook fires on USB attach
-and runs a client DLL loaded off the SD card — by watching for a marker file appear.
-Everything here is reversible; nothing touches the bootloader.
+Goal: prove the whole chain on real hardware before any hard driver work — that our
+injected registry entry is honored, that the unit loads our DLL off the SD card, that
+it runs, and that we can force-flash in and cleanly revert. Everything here is
+reversible; nothing touches the bootloader.
 
-## What you have (built by `analysis/scripts/package_sd.py`)
-- **PoC card** (`poc_v200`): stock firmware with `NaviNk.nfu` patched to add
-  `Detect\400 → \SD\ax88772.dll / DetectUSBEthernet`, plus `ax88772.dll` at the card root.
-- **Recovery card** (`recovery_stock_v201`): *clean, unmodified* stock firmware, version
-  bumped to 201 so it force-flashes over the PoC. **This is your undo — have it on a
-  second card before you flash anything.**
+## What the PoC does
+`ax_poc.dll` is a tiny SH4 WinCE driver (hand-assembled, PE verified against the real
+ASIX driver). It exports `DetectUSBEthernet(ctx)`. When the unit's `usbhost.dll` calls
+it on USB attach, it creates the directory **`\SD\AX_DETECT_OK`** on the SD card and
+returns 0 (declines the device, so it never disturbs normal handling). If that folder
+appears, the entire mechanism works.
 
-Version numbers matter: the updater gates on the `NK_V1_0_xxx_1300` version, so each
-successive flash must use a **higher** build number (his unit is 009 → PoC 200 →
-recovery 201 → next PoC 202 …). Rebuild any card at any version:
-`python3 analysis/scripts/package_sd.py /path/to/ax88772.dll`  (edit the build=NNN calls).
+No compiler/VM needed — the DLL is prebuilt and validated:
+machine SH4 (0x01a6), Subsystem WindowsCE, entry=DllMain, export `DetectUSBEthernet`,
+import `COREDLL!CreateDirectoryW`, base-relocations present.
 
-## Step 0 — build the real DLL and finish the PoC card
-The PoC card currently has a **placeholder** `ax88772.dll`. Build the real one
-(`ax88772_poc.c`) in eVC4 (see `TOOLCHAIN-SETUP.md`), then:
-```
-python3 analysis/scripts/package_sd.py  /path/to/your/ax88772.dll
-```
-That drops the real DLL into `cards/poc_v200/ax88772.dll`.
+## The two cards (built by analysis/scripts/package_sd.py)
+- **poc_v200/**  — stock firmware with `NaviNk.nfu` patched to add
+  `Drivers\UHD\Detect\400 = {Dll:"\SD\ax88772.dll", Entry:"DetectUSBEthernet"}`,
+  NK version bumped to 200 (force-flash), plus `ax88772.dll` (= our PoC) at the card root.
+- **recovery_stock_v201/** — clean, unmodified stock firmware, NK bumped to 201 so it
+  force-flashes *over* the PoC. This is your undo. Build it to a card FIRST.
 
-## Step 1 — make the recovery card first
+Each successive flash needs a higher NK number (unit 009 → PoC 200 → recovery 201 →
+next 202…). Rebuild any version with:
+`python3 analysis/scripts/package_sd.py /path/to/ax_poc.dll`
+
+## Step 1 — make the RECOVERY card first
 1. Format an SD card **FAT32**.
-2. Copy the entire contents of `cards/recovery_stock_v201/` to the card root
-   (so the card root has the `S_V1_0_028_1300_forNT3HDT/` folder).
-3. Label it "RECOVERY". Set it aside. This flashes clean stock over anything.
+2. Copy the entire contents of `recovery_stock_v201/` to the card root (so the root
+   holds the `S_V1_0_028_1300_forNT3HDT/` folder). Label it "RECOVERY", set aside.
 
-## Step 2 — make the PoC card
-1. Format another SD card FAT32.
-2. Copy the entire contents of `cards/poc_v200/` to the card root — that's the
+## Step 2 — make the POC card
+1. Format a second SD card **FAT32**.
+2. Copy the entire contents of `poc_v200/` to the card root — both the
    `S_V1_0_028_1300_forNT3HDT/` folder **and** `ax88772.dll` at the root.
 
 ## Step 3 — flash the PoC
-1. Insert the PoC card into the **monitor-panel SD slot**, attach the panel.
-2. Power on. The unit detects the card → **press OK/Yes to update**. ~5–10 min.
-   **Do not cut power or detach the panel during the update.**
+1. Insert the POC card into the monitor-panel SD slot; attach the panel.
+2. Power on → the unit detects the update → **press OK/Yes**. ~5–10 min.
+   Do not cut power or detach the panel during the update.
 3. It reboots onto the patched firmware.
 
-## Step 4 — run the test
-1. **Leave the PoC card in the slot** (the card mounts as `\SD`, and that's where the
-   driver lives — `\SD\ax88772.dll`). If the unit re-prompts to update on every boot,
-   delete the `S_V1_0_028_1300_forNT3HDT` folder from the card (leave only
-   `ax88772.dll`) and reinsert.
-2. Plug **any USB device** (a plain flash drive is fine) into the front USB port.
-3. Pull the SD card and check its root for **`ax_detect.txt`**.
-   - **It appears, containing `ax88772 detect invoked …`** → the whole chain works:
-     our registry hook fired, and our SD-loaded DLL ran. That's the win — on to the
-     real NDIS driver.
-   - **It doesn't appear** → the ASTLog/boot tells us where it broke; flash recovery and
-     we diagnose (most likely the `\SD` path or the raw-hive load — both fixable).
+## Step 4 — stop the re-flash loop, keep the DLL available
+On the POC card, delete the `S_V1_0_028_1300_forNT3HDT` folder, leaving **only
+`ax88772.dll`** at the root. Reinsert the card. (The card stays in: the driver loads
+from `\SD\ax88772.dll`, and `\SD` is where the marker gets written.)
 
-## Step 5 — revert anytime
-Flash the **RECOVERY** card (Steps 1/3). It force-flashes clean stock (build 201).
-Afterward, remove it so it doesn't re-flash on the next boot.
+## Step 5 — run the test
+1. Plug the **D-Link USB-ethernet adapter** into the unit's USB port. (Use the
+   ethernet adapter specifically — the stock HID/disk/audio handlers ignore it, so our
+   Detect\400 is the one that runs.)
+2. Pull the SD card, check its root (on the HP):
+   - **Folder `AX_DETECT_OK` present** → the full chain works. That's the green light
+     for the real bridge driver.
+   - **Not present** → the boot/ASTLog tells us where it broke; flash RECOVERY and we
+     diagnose (most likely the `\SD` load path — see caveats).
 
-## Honest unknowns (confirmed only by this flash — all recoverable)
-- CE accepting `default.hv` stored **raw** at the relocated offset.
-- The file-**MD5** convention (we used hvtool's; the unit's own seed hive fails
-  `md5([0xfc:])`, so it's very likely unchecked).
-- The one **JKCE header field** left untouched.
-- The **`\SD`** mount path. If `ax_detect.txt` never appears but you want to rule the
-  path out, the registry also has a "Storage Card" profile — repoint with
-  `edit_hive(..., dll='\\Storage Card\\ax88772.dll')` and rebuild.
-- Whether `\SD` is mounted at the instant the detect fires.
-- That the updater force-flashes on a bumped version (the recovery card tests this too).
+## Step 6 — revert anytime
+Flash the RECOVERY card (Steps 1 & 3). It force-flashes clean stock (NK 201). Afterward
+remove it so it doesn't re-flash on the next boot.
+
+## Honest unknowns — confirmed only by this flash, all recoverable
+- Whether `usbhost.dll` loads the client via the full `\SD\ax88772.dll` path (vs a
+  bare name searched only in `\Windows`). This is the main thing the PoC tests. If it
+  fails here, the fix is a load-path change, not a redesign.
+- Whether the updater force-flashes purely on the bumped NK version (the recovery card
+  tests the same assumption).
+- Whether `\SD` is mounted/writable at the instant Detect fires (it's where the DLL was
+  loaded from, so it should be).
+- The CE loader accepting our hand-built PE's relocations/imports (validated in
+  software against the real ax88772b.dll; confirmed live only on load).
