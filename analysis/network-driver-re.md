@@ -1,0 +1,94 @@
+# Network driver RE — custom AX88772 client for the TX46036 usbhost
+
+Goal: bring up USB-Ethernet (D-Link DUB-E100 = AX88772, USB `2001:1A02`) so the
+**already-enabled, no-auth telnet + FTP** in ROM get a live network interface.
+The stock ASIX `ax88772b.dll` can't be dropped in — this image's USB host is a
+custom OEM stack, not Microsoft's `USBD`/`LoadClients`. So we write a client that
+conforms to *this* host's model. This doc logs the reverse engineering.
+
+Status: **feasibility confirmed, critical path mapped.** Remaining: name the exact
+host transport funcs, stand up the SH-4 toolchain, write + build + flash-test.
+
+## 1. The USB host model (confirmed by disassembly)
+
+- `usbhost.dll` is the OEM USB host — PDB path `...\platform\TX46036\target\SH4\retail\usbhost.pdb`.
+  It is itself a CE **stream driver** exporting `UHD_Init/Deinit/Open/Close/Read/Write/Seek/IOControl/PowerUp/PowerDown`.
+- On device attach it walks the registry **`...\Detect\<N>\{Dll, Entry}`** list
+  (seen in `default.hv`: `Detect\{304,204,100}` → `DetectUSBAudio` / `DetectUSBDisk`
+  / `DetectUSBHid`, each with its `Dll`). It `LoadLibrary`s each `Dll`,
+  `GetProcAddress`es the named `Entry`, and calls it to see who claims the device.
+- A claiming client is then run as a **CE stream driver** under its registry
+  `Prefix` (USBDISK → `DSK`, usbaudio → `WAV`, usbhid → `UCH`).
+- **No `USBD` / `LoadClients` anywhere.** This is why the stock ASIX driver
+  (which exports `USBDeviceAttach` and registers via `LoadClients`) never gets
+  called.
+
+## 2. The client template — USBDISK.DLL (loads @ VA 0x03700000)
+
+Exports: `DSK_{Init,Deinit,Open,Close,Read,Write,Seek,IOControl,PowerUp,PowerDown}`
++ **`DetectUSBDisk`**.
+
+### DetectUSBDisk(ctx)  — the detect ABI (dead simple)
+```
+Detect(r4 = ctx):            # one argument: a device context pointer
+    if claim(ctx) == 0: return 0        # not ours
+    return setup(ctx, <const>)          # returns a non-zero handle
+```
+So the entry is `HANDLE Detect(void *ctx)` — return handle (claimed) or 0. Trivial
+to replicate.
+
+### claim(ctx)  — device matching
+Issues a USB **control transfer** (buffer with `bmRequestType`-style `0x80`, etc.),
+reads a device/interface descriptor, and matches a **class byte == 0x08
+(USB Mass Storage)**. Returns 1/0.
+→ **Our AX88772 client matches on `idVendor`/`idProduct` (2001:1A02; also ASIX
+0x0B95:772x) instead**, since ASIX NICs are vendor-class, not a standard class.
+
+### setup(ctx) / transport
+`setup` and the descriptor/transfer helpers reach the host through **import thunks
+in the ~0x01F0xxxx region** (kernel/coredll thunk space). That is the host's
+USB control + bulk transfer API — the functions our client reuses for AX88772
+register setup (control) and Ethernet frames (bulk IN/OUT). Naming them exactly is
+the next RE step (resolver module-base fix).
+
+## 3. Our driver plan (ax88772 client for this host)
+
+1. **Export `DetectUSBEthernet(ctx)`** — read the device descriptor, match
+   `2001:1A02`, return a handle.
+2. **Register** in the hive: `...\Detect\<N>\{Dll="ax88772.dll", Entry="DetectUSBEthernet"}`
+   + a client key with `Prefix` + `Dll` (mirror the USBDISK entry).
+3. **On claim:** AX88772 init via USB control transfers (register writes per the
+   Linux `asix` driver / the ASIX binary), open bulk IN/OUT pipes.
+4. **Register an NDIS miniport** so the in-ROM `ndis`/`tcpstk`/`afd`/`ws2` bind →
+   IP (DHCP present) → the already-on telnet/FTP answer.
+5. Flash the modified NK image via SD (integrity = 1-byte sum; stock card = rollback).
+
+### The key enabler: debug-to-SD
+No console, so we can't watch a driver boot. **First deliverable is a logger** that
+writes the driver's progress/errors to a file on the mass-storage volume (USB/SD)
+each boot. Turns blind flash-cycles into "boot → pull log → read exactly where it
+failed." Without this, blind driver bring-up is intractable.
+
+## 4. References (all in hand)
+- `USBDISK.DLL` — the exact client+transport template for THIS host (extract/disasm
+  with the scripts below).
+- `drivers/ax88772b-wince50-sh4/ax88772b.dll` — ASIX's NDIS+chip logic for this exact
+  chip (model is wrong for this host, but the chip init + NDIS glue are the reference).
+- Linux `asix` driver (open source) — AX88772 register map / init sequence.
+- Toolchain: CeGCC `sh4-mingw32ce` (to stand up; see PROJECT-PLAN sources).
+
+## 5. RE tooling (in analysis/scripts/)
+- `re_usb2.py` — extract + CE-decompress a module's sections, dump strings/identifiers.
+- `re_disasm.py` — parse a module's export table (offset-scan) + Capstone SH-4A
+  disassembly of any export/RVA, with literal-pool annotation.
+- `re_resolve.py` — global VA→`module!symbol` resolver (module base = TOC e32_vbase
+  for USBDISK; coredll/kernel base needs the ulLoadOffset variant — WIP).
+- `files_toc.py` — ROM FILES-table parser.
+
+All operate on `firmware/.../NaviNk_1.0.024.1300.nfu`, run with `python3 -I`.
+
+## 6. Honest scope
+A genuine driver-dev project — order of ~2 weeks focused, bottlenecked by the
+blind flash-test loop (mitigated by the SD logger), not by unknowns: the host
+loads arbitrary conforming clients, the ABI is trivial, the chip is documented.
+Low brick risk (stock restore every time).
