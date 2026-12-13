@@ -337,13 +337,13 @@ case rule. If it stays your daily driver, keep it shut.
 - **2026-12-12 teardown + triage (major):**
   - Face opened; full hardware map done (SH7723/R8A77234 + SST NANDrive + 2× hynix DDR + Fujitsu MB85R256 FeRAM, board LVA10934; body = power + SAF7741/M16C audio-tuner + Kyocera GPS; single front USB).
   - **UART ruled out** — no broken-out console; can't tap the inter-board connector while the face is mated to boot.
-  - **Network PARKED** — usbhost.dll is a custom TX46036 OEM host (detect-callback), not MS LoadClients; the ASIX driver can't drop in. Would need a bespoke SH-4 CE driver (weeks).
-  - **Path = SD-flash only.** Approved feature set + sequence in "APPROVED BUILD PLAN" above.
-  - AX88772B SH-4 WinCE driver obtained + verified (SH4 / CE-GUI PE), archived at `drivers/ax88772b-wince50-sh4/` — kept in case we ever build the bespoke driver.
+  - **Network RE'd + ACTIVE (not parked)** — usbhost.dll is a custom TX46036 OEM host using a detect-callback scheme, not MS LoadClients, so the stock ASIX driver can't drop in. Rather than rule it out, the host model was reverse-engineered: clients import only coredll + AstLogApi; the Detect ABI is `HANDLE Detect(ctx)`; in-ROM templates exist (USBDISK/usbaudio/usbHid for the USB client, **Ne2000test.dll** for the NDIS miniport); debug is solved in-ROM via the **ASTLog** framework. A from-scratch driver is now scaffolded in `drivers/ax88772-tx46036/`. Only blocker: a CE5 SH-4 cross-toolchain on a dev box. Full writeup: `analysis/network-driver-re.md`.
+  - **Path = SD-flash features now; network driver in parallel (needs dev-box toolchain).** Approved feature set + sequence in "APPROVED BUILD PLAN" above.
+  - AX88772B SH-4 WinCE driver obtained + verified (SH4 / CE-GUI PE), archived at `drivers/ax88772b-wince50-sh4/` — the NDIS + chip back-end reference for the new driver.
 
-**Open (need your call):** none blocking — Tier 0 D1–D5 resolved by the SD-flash-only direction (D5 network parked).
+**Open (need your call):** none blocking.
 
-**Won't do (this round):** USB/WiFi networking (parked), dark map style (B3), custom fonts (B5), time-format defaults (A2/A3), config defaults (D1/D2/D4/D5), state dumps (E2/E3), and the "bonus" idea list — all declined in the Dec-12 triage.
+**Won't do (this round):** dark map style (B3), custom fonts (B5), time-format defaults (A2/A3), config defaults (D1/D2/D4/D5), state dumps (E2/E3), and the "bonus" idea list — all declined in the Dec-12 triage. (USB networking is NO LONGER on this list — it's active; see above.)
 
 ---
 
@@ -370,8 +370,8 @@ Supersedes the UART+network roadmap (kept below as history). Markers: ⚡ quick/
 ## Findings that reshaped the plan (Dec-12 teardown + RE)
 - Face opened; full map: the nav computer is in the FACE — **SH7723 (R8A77234)**, **SST NANDrive** (OS), **2× hynix DDR** (~128 MB), **Fujitsu MB85R256 FeRAM** (serial/run-time/config), board **LVA10934**. Body = power board + **NXP SAF7741 / Renesas M16C** audio-tuner + **Kyocera ELP-401** GPS. **Single front USB** (host/mass-storage).
 - **UART ruled out** — no broken-out console on any board; the console (if any) rides the inter-board connector, which can't be tapped while the face is mated to the body to boot. No live serial.
-- **Network PARKED** — `usbhost.dll` is a custom **TX46036 OEM host** using a detect-callback scheme (`Detect\{Dll,Entry}`), **not** Microsoft `LoadClients`. The ASIX `ax88772b.dll` (USBDeviceAttach/LoadClients model) won't drop in; network would need a bespoke SH-4 CE driver (weeks).
-- **Everything below is SD-flash-based** — patch code in place, swap files, edit config/hive; integrity is a 1-byte sum; the stock package is a one-flash rollback. Does everything approved EXCEPT live network.
+- **Network ACTIVE (RE'd, being built)** — `usbhost.dll` is a custom **TX46036 OEM host** using a detect-callback scheme (`Detect\{Dll,Entry}`), **not** Microsoft `LoadClients`, so the stock ASIX `ax88772b.dll` won't drop in. The host model is now reverse-engineered and a from-scratch driver is scaffolded in `drivers/ax88772-tx46036/` (detect-callback front-end + NDIS back-end modeled on in-ROM `Ne2000test.dll`; ASTLog for debug). Only blocker = a CE5 SH-4 cross-toolchain on a dev box. See `analysis/network-driver-re.md`.
+- **The SD-flash features below proceed in parallel** — patch code in place, swap files, edit config/hive; integrity is a 1-byte sum; the stock package is a one-flash rollback.
 
 ## Approved features (user triage)
 A1 clock fix · B1 dark theme · B2 animated boot splash (ours to design) · B4 cursor icons (dino/spaceship/witch-broom, slick-realistic) · B6 UI text/branding/easter eggs · C1 speed-cam warner unlock · C2 service menu · C3 kill nags · C4 safe limits only · C5 boot-into-last-mode · C6 video-in-motion · C7 custom apps · D3 voices · E1 full on-device backup · E4 SD data import · F1 POIs · F2 TMC list · F3 nav defaults · **retro gaming (headline C7)**.
@@ -405,7 +405,7 @@ A1 clock fix · B1 dark theme · B2 animated boot splash (ours to design) · B4 
 - RETRO GAMING (headline): port a lightweight emulator (NES / GB / SMS; Genesis = stretch) to WinCE SH-4A via cegcc. Input: USB keyboard via existing `usbHid.dll` (verify gamepad) or on-screen touch; ROMs off SD/USB. SNES / N64 / PSX = out.
 
 ## Parked / declined (this round)
-🧱 All network (Ethernet/WiFi) — needs the bespoke USB driver or a UART tap [G]. Declined: dark map [B3], fonts [B5], time-format defaults [A2/A3], config defaults [D1/D2/D4/D5], state-dump [E2/E3], the "bonus" idea list.
+🔧 **Wired USB networking — ACTIVE, not parked.** RE complete; driver scaffolded in `drivers/ax88772-tx46036/`; blocked only on a dev-box SH-4 CE toolchain (see `analysis/network-driver-re.md`). WiFi still via a downstream bridge/Pi once wired is up. Declined: dark map [B3], fonts [B5], time-format defaults [A2/A3], config defaults [D1/D2/D4/D5], state-dump [E2/E3], the "bonus" idea list.
 
 ---
 
