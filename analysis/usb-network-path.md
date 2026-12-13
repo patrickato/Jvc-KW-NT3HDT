@@ -80,3 +80,38 @@ side-loaded DLL (`\SD\...`). That mechanism is correct and unchanged.
 Driver is AX88772**B** (VID 0x0B95 / PID 0x772B). Need to confirm the user's USB
 adapter actually uses that ASIX chip (vs Realtek RTL8152/8153, etc.) before any
 chip-specific bridge work.
+
+---
+
+## Detect ABI — recovered from usbhid.dll (2026-12-13, capstone SH4)
+Disassembled `usbhid.dll!DetectUSBHid` (ROM rva 0x2078) directly from the XIP ROM:
+
+    DWORD DetectXxx(void *ctx)        // single arg in r4
+      if (!fn1(ctx)) return 0;        // fn1 = usbhid-internal probe (is this mine?)
+      fn2(ctx, &internal);            // fn2 = usbhid-internal attach/register
+      return (DWORD)ctx;              // nonzero handle = claimed; 0 = not mine
+
+- Exports: `DetectUSBHid` (ord 1) + the CE stream interface `UCH_Init/Open/Read/
+  Write/Seek/IOControl/Close/Deinit/PowerUp/PowerDown` (prefix UCH).
+- usbhid.dll imports ONLY `COREDLL.dll` (by ordinal) and `AstLogApi.dll` — it does
+  NOT import usbhost.dll. => the host↔client contract is entirely the `ctx` struct
+  the host passes in; the client pulls the USB device handle + any transfer helpers
+  out of `ctx`. Mapping `ctx`'s layout (from usbhost.dll's call site) is the one
+  remaining unknown for the real bridge.
+
+### Consequences
+- **Marker PoC is fully specified now:** export `DetectUSBEthernet(void*ctx)`,
+  create a marker on `\SD`, `return 0` (don't claim, so we never disturb real
+  device handling), DllMain returns TRUE. One arg, trivial — hand-assemble in SH4.
+- **Real bridge (step 2):** reverse `ctx` from usbhost.dll, then either (a) a native
+  mini-driver that pulls the USB endpoints from `ctx` and registers an NDIS miniport
+  for the AX88772B, or (b) a shim that adapts `ctx` into the MS `USB_FUNCS`/
+  `USBDeviceAttach` shape the stock ax88772b.dll already implements.
+
+## Adapter confirmed
+User's adapter Hardware ID: `USB\VID_2001&PID_1A02` = D-Link DUB-E100 **rev C1** =
+ASIX **AX88772B** silicon (TechInfoDepot; Linux asix maps 2001:1a02→ax88772; Windows
+INF = ax88772b.inf). So the HP's AX88772B WinCE driver is the correct chip reference.
+NOTE: adapter enumerates with D-Link IDs (2001/1A02), not ASIX default (0B95/772B) —
+ASIX documents that their stock driver won't bind to a vendor-custom VID/PID, so our
+Detect match / registry binds to **2001/1A02**.
