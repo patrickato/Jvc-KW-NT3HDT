@@ -333,11 +333,17 @@ case rule. If it stays your daily driver, keep it shut.
 - Mesh/"link all my machines" track — **dropped** for now (user, Dec 11).
 - Open to pulling the unit to a **bench** + 10" rack mount, and to **opening the
   case** given good reasons (user, Dec 11).
-- Clock patch — **paused**, possibly mooted by D1/D4.
+- Clock patch — **UN-paused; approved (A1)** — fix via in-place code patch.
+- **2026-12-12 teardown + triage (major):**
+  - Face opened; full hardware map done (SH7723/R8A77234 + SST NANDrive + 2× hynix DDR + Fujitsu MB85R256 FeRAM, board LVA10934; body = power + SAF7741/M16C audio-tuner + Kyocera GPS; single front USB).
+  - **UART ruled out** — no broken-out console; can't tap the inter-board connector while the face is mated to boot.
+  - **Network PARKED** — usbhost.dll is a custom TX46036 OEM host (detect-callback), not MS LoadClients; the ASIX driver can't drop in. Would need a bespoke SH-4 CE driver (weeks).
+  - **Path = SD-flash only.** Approved feature set + sequence in "APPROVED BUILD PLAN" above.
+  - AX88772B SH-4 WinCE driver obtained + verified (SH4 / CE-GUI PE), archived at `drivers/ax88772b-wince50-sh4/` — kept in case we ever build the bespoke driver.
 
-**Open (need your call):** D1, D2, D3, D4, D5 (Tier 0 above).
+**Open (need your call):** none blocking — Tier 0 D1–D5 resolved by the SD-flash-only direction (D5 network parked).
 
-**Won't do:** (none locked yet — we'll record them as we go.)
+**Won't do (this round):** USB/WiFi networking (parked), dark map style (B3), custom fonts (B5), time-format defaults (A2/A3), config defaults (D1/D2/D4/D5), state dumps (E2/E3), and the "bonus" idea list — all declined in the Dec-12 triage.
 
 ---
 
@@ -357,7 +363,53 @@ case rule. If it stays your daily driver, keep it shut.
 - OpenAuto/Crankshaft (Pi Android Auto): https://github.com/opencardev/crankshaft
 
 ---
-# BUILD ROADMAP (what to add/change) — logged 2026-12-12
+# APPROVED BUILD PLAN — 2026-12-12 (triaged with user; authoritative)
+
+Supersedes the UART+network roadmap (kept below as history). Markers: ⚡ quick/low-risk · 🔧 needs disasm or a small tool · 🧱 blocked.
+
+## Findings that reshaped the plan (Dec-12 teardown + RE)
+- Face opened; full map: the nav computer is in the FACE — **SH7723 (R8A77234)**, **SST NANDrive** (OS), **2× hynix DDR** (~128 MB), **Fujitsu MB85R256 FeRAM** (serial/run-time/config), board **LVA10934**. Body = power board + **NXP SAF7741 / Renesas M16C** audio-tuner + **Kyocera ELP-401** GPS. **Single front USB** (host/mass-storage).
+- **UART ruled out** — no broken-out console on any board; the console (if any) rides the inter-board connector, which can't be tapped while the face is mated to the body to boot. No live serial.
+- **Network PARKED** — `usbhost.dll` is a custom **TX46036 OEM host** using a detect-callback scheme (`Detect\{Dll,Entry}`), **not** Microsoft `LoadClients`. The ASIX `ax88772b.dll` (USBDeviceAttach/LoadClients model) won't drop in; network would need a bespoke SH-4 CE driver (weeks).
+- **Everything below is SD-flash-based** — patch code in place, swap files, edit config/hive; integrity is a 1-byte sum; the stock package is a one-flash rollback. Does everything approved EXCEPT live network.
+
+## Approved features (user triage)
+A1 clock fix · B1 dark theme · B2 animated boot splash (ours to design) · B4 cursor icons (dino/spaceship/witch-broom, slick-realistic) · B6 UI text/branding/easter eggs · C1 speed-cam warner unlock · C2 service menu · C3 kill nags · C4 safe limits only · C5 boot-into-last-mode · C6 video-in-motion · C7 custom apps · D3 voices · E1 full on-device backup · E4 SD data import · F1 POIs · F2 TMC list · F3 nav defaults · **retro gaming (headline C7)**.
+
+## Build order (foundational/reversible first)
+
+**Phase F — Foundation (no device risk)**
+- ⚡ Verify a known-good STOCK restore card (rollback baseline). [H1]
+- ⚡ Build + verify the SD patch/repack pipeline (patch → fix SumList → package); dry-run on one trivial change. [H3]
+- ⚡ Everything staged/versioned in repo; one change per flash. [H4]
+
+**Phase 1 — Clock fix (proves the pipeline) [A1] 🔧**
+- Locate the GPS week→date math in NaviApp/DPPathfinder (SH-4A disasm), in-place code patch, re-checksum, flash.
+
+**Phase 2 — Appearance [B1 B2 B4 B6] ⚡**
+- Dark theme (Theme.skn / Resource.skn / MainSkin.skn + PNGs).
+- Animated boot intro (our design).
+- Cursor icons: dinosaur, spaceship, witch's broom (slick/realistic, heading-rotated) alongside stock jet + car.
+- UI text / branding / easter eggs (Lang_*.skn).
+
+**Phase 3 — Feature unlocks (code patches) [C1 C2 C3 C5 C6 C4] 🔧**
+- Speed-camera warner region-lock off [C1]; expose service/hidden menu [C2]; kill disclaimers/nags [C3]; boot into last mode [C5]; verify + patch any video-in-motion gate [C6]; safe limit removals only, flag hardware-risky ones (e.g. volume cap) for per-item OK [C4].
+
+**Phase 4 — Content & data [D3 F1 F2 F3 E4]**
+- 🔧 Voices: audit the TTI TTS engine; add/replace prompts & voices as feasible [D3].
+- ⚡ Custom POIs [F1]; TMC station list [F2]; routing/nav defaults [F3]; SD data import [E4].
+
+**Phase 5 — Custom apps (C7) + backup tool + RETRO GAMING 🔧**
+- C7 framework: compile first SH-4 CE app (cegcc), wire a launch point (menu / button / "boot into games"). First proof: diagnostics screen or a simple game.
+- On-device BACKUP/DUMP tool → write filesystem + FeRAM to SD/USB = full unit backup [E1]. (Stock card covers OS rollback until this exists.)
+- RETRO GAMING (headline): port a lightweight emulator (NES / GB / SMS; Genesis = stretch) to WinCE SH-4A via cegcc. Input: USB keyboard via existing `usbHid.dll` (verify gamepad) or on-screen touch; ROMs off SD/USB. SNES / N64 / PSX = out.
+
+## Parked / declined (this round)
+🧱 All network (Ethernet/WiFi) — needs the bespoke USB driver or a UART tap [G]. Declined: dark map [B3], fonts [B5], time-format defaults [A2/A3], config defaults [D1/D2/D4/D5], state-dump [E2/E3], the "bonus" idea list.
+
+---
+
+# BUILD ROADMAP (what to add/change) — logged 2026-12-12  — **[SUPERSEDED 2026-12-12: assumed a UART console + AX88772 LoadClients networking; the Dec-12 teardown ruled out both. Kept for history; see APPROVED BUILD PLAN above.]**
 
 Governing rule throughout: lose nothing, every change reversible. Phases are
 ordered by dependency + risk (reversible/live first, flash last).
