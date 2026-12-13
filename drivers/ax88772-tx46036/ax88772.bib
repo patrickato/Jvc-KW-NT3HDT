@@ -1,0 +1,11 @@
+; ax88772.bib - ROM module entry. "SH" = SH-4 compressed module (matches the
+; stock ax88772b.bib memory-type flags). Add this line to the NaviNk module list,
+; then repack with analysis/scripts/repack.py and recompute the folder SumList.ini.
+MODULES
+;  Name           Path                              Memory Type
+;  -------------  --------------------------------  -----------
+   ax88772.dll    $(_FLATRELEASEDIR)\ax88772.dll    NK SH
+
+; If building the DLL outside the OEM BSP (CeGCC), you can also side-load it from
+; the USB/SD mass-storage volume instead of baking it into NK, as long as the
+; Detect\400 "Dll" path points to where the loader can find it.

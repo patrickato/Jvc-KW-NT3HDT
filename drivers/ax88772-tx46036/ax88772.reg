@@ -1,0 +1,44 @@
+; ax88772.reg - register the USB-Ethernet client with THIS unit's TX46036 host
+; and bind it to the in-ROM NDIS/TCP-IP stack. Additive & reversible: delete these
+; keys (or reflash stock) to revert.
+;
+; NOTE on the Detect key path: the stock host does NOT use
+; Drivers\USB\LoadClients or \ClientDrivers (verified absent from default.hv) - the
+; stock ASIX project.reg's LoadClients/ClientDrivers entries are therefore useless
+; here and are intentionally omitted. Instead this host enumerates via a Detect
+; callback list. The stock list lives under the host's  ...\UHD\Detect  key with
+; children 304/204/100 (verified in default.hv at 0x1bbac):
+;     Detect\304  Entry=DetectUSBAudio  Dll=usbaudio.dll
+;     Detect\204  Entry=DetectUSBDisk   Dll=USBDISK.DLL
+;     Detect\100  Entry=DetectUSBHid    Dll=usbhid.dll
+; Add OUR entry as a SIBLING of those three, in the SAME parent key. Use a priority
+; number (the 3xx/2xx/1xx value is the detect order); 400 runs first. Value names
+; are exactly "Entry" and "Dll" (confirmed from the stock entries).
+
+[HKEY_LOCAL_MACHINE\Drivers\USB\UHD\Detect\400]      ; <-- place in the SAME key as Detect\304
+   "Entry"="DetectUSBEthernet"
+   "Dll"="ax88772.dll"
+
+; ---- NDIS / TCP-IP binding (standard CE Comm tree; adapted from stock ASIX reg) --
+[HKEY_LOCAL_MACHINE\Comm\ax88772]
+   "DisplayName"="AX88772 USB Ethernet (Unleashed)"
+   "Group"="NDIS"
+   "ImagePath"="ax88772.dll"
+
+[HKEY_LOCAL_MACHINE\Comm\ax88772\Linkage]
+   "Route"=multi_sz:"ax881"
+
+[HKEY_LOCAL_MACHINE\Comm\ax881]
+   "DisplayName"="AX88772 USB Ethernet (Unleashed)"
+   "Group"="NDIS"
+   "ImagePath"="ax88772.dll"
+
+[HKEY_LOCAL_MACHINE\Comm\ax881\Parms]
+   "BusType"=dword:1
+   "ConnectionType"=dword:0            ; 0 = AutoSense
+;  "NetworkAddress"="02-12-34-56-78-9a" ; uncomment to force a MAC
+
+[HKEY_LOCAL_MACHINE\Comm\ax881\Parms\TcpIp]
+   "AutoCfg"=dword:1
+   "EnableDHCP"=dword:1                ; DHCP on; set 0 + IpAddress/Subnetmask for static
+   "UseZeroBroadcast"=dword:0
